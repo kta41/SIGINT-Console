@@ -17,6 +17,7 @@ import re
 import subprocess
 import threading
 import time
+from wifi_channels import channel_to_freq_mhz, is_valid_wifi_channel
 
 SESSION_RE = re.compile(r"^[0-9a-fA-F]{8}$")
 BSSID_RE = re.compile(r"^(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$")
@@ -158,15 +159,21 @@ def validate_scan_payload(obj: dict) -> None:
             raise ValueError("bssid inválido")
         if not isinstance(dev["rssi"], int) or not (-128 <= dev["rssi"] <= 0):
             raise ValueError("rssi fuera de rango")
-        if not isinstance(dev["primary_channel"], int) or not (1 <= dev["primary_channel"] <= 14):
+        # Canales: 2.4 GHz 1-14 y 5 GHz 36-177 (paso 4, UNII-1..4/ISM).
+        if not isinstance(dev["primary_channel"], int) or not is_valid_wifi_channel(dev["primary_channel"]):
             raise ValueError("primary_channel fuera de rango")
         if not isinstance(dev["secondary_channel"], int) or dev["secondary_channel"] not in (0, 1, 2):
             raise ValueError("secondary_channel inválido")
         for str_key in ("auth_mode", "pairwise_cipher", "group_cipher", "proto"):
             if not isinstance(dev[str_key], str):
                 raise ValueError(f"{str_key} no es string")
-        if dev["band_mhz"] not in (20, 40):
+        # Ancho de canal: 20/40 en 2.4 GHz; 20/40/80/160 en 5 GHz.
+        if dev["band_mhz"] not in (20, 40, 80, 160):
             raise ValueError("band_mhz inválido")
+        if "freq_mhz" in dev and not isinstance(dev["freq_mhz"], int):
+            raise ValueError("freq_mhz debe ser entero")
+        if "band" in dev and dev["band"] not in ("2.4G", "5G"):
+            raise ValueError("band inválido")
         if not isinstance(dev["wps"], bool) or not isinstance(dev["hidden"], bool):
             raise ValueError("wps/hidden deben ser booleanos")
 

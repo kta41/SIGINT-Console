@@ -1078,19 +1078,36 @@ function renderOverview() {{
     </div>
   `;
 
-  // Canales
+  // Canales: 2.4 GHz (1-13) seguidos de los 5 GHz presentes en los datos.
+  // El ESP32-C5 reporta canales 36-177, así que la lista fija 1-13 los perdería.
+  const chSet = new Set();
+  for (let ch = 1; ch <= 13; ch++) chSet.add(ch);
+  Object.keys(DATA.channel_counts).forEach(k => {{
+    const ch = parseInt(k, 10);
+    if (ch > 0) chSet.add(ch);
+  }});
+  const chList = Array.from(chSet).sort((a, b) => a - b);
   const maxCh = Math.max(1, ...Object.values(DATA.channel_counts));
   let chHtml = "";
-  for (let ch = 1; ch <= 13; ch++) {{
+  let lastBand = null;
+  chList.forEach(ch => {{
+    const is5g = ch > 14;
+    if (lastBand !== is5g) {{
+      lastBand = is5g;
+      const label = is5g ? "5 GHz" : "2.4 GHz";
+      const color = is5g ? "var(--accent)" : "var(--muted)";
+      chHtml += `<div style="margin:8px 0 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:${{color}}">${{label}}</div>`;
+    }}
     const cnt = DATA.channel_counts[ch] || 0;
     const pct = Math.round((cnt / maxCh) * 100);
+    const barColor = is5g ? "var(--accent)" : "";
     chHtml += `
       <div class="bar-row">
-        <div class="bar-label">Canal ${{String(ch).padStart(2, " ")}}</div>
-        <div class="bar-track"><div class="bar-fill" style="width:${{pct}}%"></div></div>
+        <div class="bar-label">Canal ${{String(ch).padStart(3, " ")}}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${{pct}}%${{barColor ? ";background:" + barColor : ""}}"></div></div>
         <div class="bar-count">${{cnt}} APs</div>
       </div>`;
-  }}
+  }});
   document.getElementById("chart-channels").innerHTML = chHtml;
 
   // Seguridad
@@ -1857,7 +1874,7 @@ function exportAuditReportMarkdown() {{
       md += `- **Alias / Clasificación:** ${{inf.label || "—"}} (\`${{inf.category || "OBJETIVO"}}\`)\\n`;
       md += `- **Estado de Auditoría:** **${{inf.audit_status || "VULNERABLE"}}** (Severidad: **${{inf.cvss_severity || "HIGH"}}**)\\n`;
       if (ap.bssid) {{
-        md += `- **Parámetros RF & Seguridad:** Canal ${{ap.primary_channel}} (${{ap.band_mhz}} MHz) · RSSI máx ${{ap.rssi}} dBm · \`${{ap.auth_mode}} / ${{ap.pairwise_cipher}}\` · WPS: ${{ap.wps ? "SÍ" : "NO"}}\\n`;
+        md += `- **Parámetros RF & Seguridad:** Canal ${{ap.primary_channel}} (${{ap.band || (ap.primary_channel > 14 ? "5G" : "2.4G")}} · ${{ap.band_mhz}} MHz @ ${{ap.freq_mhz || "-"}} MHz) · RSSI máx ${{ap.rssi}} dBm · \`${{ap.auth_mode}} / ${{ap.pairwise_cipher}}\` · WPS: ${{ap.wps ? "SÍ" : "NO"}}\\n`;
         md += `- **Fabricante (OUI):** ${{ap.vendor}}\\n`;
         if (ap.clients && ap.clients.length > 0) {{
           md += `- **Estaciones Clientes Asociadas (${{ap.clients.length}}):** ${{ap.clients.map(c => "`" + c + "`").join(", ")}}\\n`;
@@ -1919,7 +1936,7 @@ function openApDossier(bssid) {{
     <div class="kv-grid">
       <div class="kv"><div class="kv-k">Tag / Identidad</div><div class="kv-v">${{renderTagBadge(tag)}}</div></div>
       <div class="kv"><div class="kv-k">Fabricante (OUI)</div><div class="kv-v">${{esc(ap.vendor)}}</div></div>
-      <div class="kv"><div class="kv-k">Canal / Ancho</div><div class="kv-v">CH ${{ap.primary_channel}} (${{ap.band_mhz}} MHz · ${{ap.proto}})</div></div>
+      <div class="kv"><div class="kv-k">Canal / Ancho</div><div class="kv-v">CH ${{ap.primary_channel}} · ${{ap.band || (ap.primary_channel > 14 ? "5G" : "2.4G")}} · ${{ap.band_mhz}} MHz @ ${{ap.freq_mhz || "-"}} MHz · ${{ap.proto}}</div></div>
       <div class="kv"><div class="kv-k">Seguridad / Cifrado</div><div class="kv-v">${{esc(ap.auth_mode)}} / ${{esc(ap.pairwise_cipher)}}</div></div>
       <div class="kv"><div class="kv-k">WPS / Oculta</div><div class="kv-v">WPS: ${{ap.wps ? "SÍ" : "NO"}} · Oculta: ${{ap.hidden ? "SÍ" : "NO"}}</div></div>
       <div

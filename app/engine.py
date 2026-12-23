@@ -21,6 +21,7 @@ from pathlib import Path
 import struct
 import sys
 
+from wifi_channels import channel_to_freq_mhz, is_valid_wifi_channel
 from pcap_audit import TRACE_ORDER, inspect_pcap_files
 from wps_vulndb import assess_wps
 from ui_template import render_sigint_dashboard
@@ -624,6 +625,8 @@ def build_intelligence_dataset(aps, sightings, sessions, total_scans, promisc_da
             "rssi": int(d["rssi"]),
             "primary_channel": int(d["primary_channel"]),
             "band_mhz": int(d.get("band_mhz", 20)),
+            "freq_mhz": int(d.get("freq_mhz") or channel_to_freq_mhz(int(d["primary_channel"]))),
+            "band": d.get("band") or ("5G" if int(d["primary_channel"]) > 14 else "2.4G"),
             "proto": d.get("proto", "bgn"),
             "auth_mode": d["auth_mode"],
             "pairwise_cipher": d["pairwise_cipher"],
@@ -1037,10 +1040,19 @@ def print_report(aps, sightings, sessions, total_scans, promisc_data, tags_data=
     auth_cnt = Counter(d["auth_mode"] for d in aps.values())
     cipher_cnt = Counter(d["pairwise_cipher"] for d in aps.values())
 
-    print("\033[1;33m[Distribución por Canal 2.4 GHz]\033[0m")
+    has_5g = any(ch > 14 for ch in ch_cnt)
+    print("\033[1;33m[Distribución por Canal 2.4 GHz + 5 GHz]\033[0m")
+    prev_band = None
     for ch in sorted(ch_cnt):
+        band = "5 GHz" if ch > 14 else "2.4 GHz"
+        if band != prev_band:
+            prev_band = band
+            print(f"  -- {band} --")
         bar = "█" * min(40, ch_cnt[ch])
-        print(f"  Canal {ch:>2}: {ch_cnt[ch]:>3} APs  {bar}")
+        print(f"  Canal {ch:>3}: {ch_cnt[ch]:>3} APs  {bar}")
+    if has_5g:
+        n5 = sum(v for ch, v in ch_cnt.items() if ch > 14)
+        print(f"  Total 5 GHz: {n5} APs de {sum(ch_cnt.values())}")
 
     print("\n\033[1;33m[Autenticación y Cifrado]\033[0m")
     for k, v in auth_cnt.most_common():
@@ -1144,16 +1156,21 @@ def export_wigle(aps, promisc_data, wigle_path: Path, tags_data=None):
     first_seen = promisc_data["first_seen"]
     ap_sessions = promisc_data["ap_sessions"]
     sessions_meta = promisc_data["sessions_meta"]
+    # Modelo del sensor: el C5 (dual-band) se detecta por sus canales 5 GHz.
+    sensor_is_c5 = any(int(d.get("primary_channel", 0)) > 14 for d in aps.values())
+    sensor_model = "ESP32-C5" if sensor_is_c5 else "ESP32-S3"
+    sensor_device = "Wardrive-C5" if sensor_is_c5 else "Wardrive-S3"
+    sensor_board = "ESP32C5" if sensor_is_c5 else "ESP32S3"
     with wigle_path.open("w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
         writer.writerow([
             "WigleWifi-1.4",
             "appRelease=1.0",
-            "model=ESP32-S3",
+            f"model={sensor_model}",
             "release=IDF-6.1",
-            "device=Wardrive-S3",
+            f"device={sensor_device}",
             "display=CLI",
-            "board=ESP32S3",
+            f"board={sensor_board}",
             "brand=Espressif",
         ])
         writer.writerow([

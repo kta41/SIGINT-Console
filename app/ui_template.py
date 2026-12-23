@@ -1704,7 +1704,7 @@ function renderTagsRegistry() {{
     auditedEntries.forEach(([k, info]) => {{
       const apObj = DATA.ap_by_bssid[k] || null;
       const ssidDisp = apObj ? (apObj.ssid || "[Oculta]") : "";
-      const stBadge = info.audit_status === "CRACKEADA" || info.psk
+      const stBadge = info.audit_status === "CRACKEADA" || info.psk || info.wps_pin
         ? `<span class="badge b-suspicious">🔓 CRACKEADA</span>`
         : `<span class="badge b-target">📋 ${{esc(info.audit_status || "VULNERABLE")}}</span>`;
       const credHtml = [

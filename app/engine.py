@@ -1548,14 +1548,16 @@ def build_handshake_center(dataset: dict, tags_data: dict) -> dict:
         tag = networks_tags.get(bssid, {}) if isinstance(networks_tags, dict) else {}
         audit_status = tag.get("audit_status", "")
         psk = tag.get("psk", "")
-        if psk:
+        wps_pin = tag.get("wps_pin", "")
+        if psk or wps_pin:
             cracked += 1
         material.append(
             {
                 **info,
                 "hc22000_available": bssid in hc_bssids,
-                "audit_status": audit_status or ("CRACKEADA" if psk else ""),
+                "audit_status": audit_status or ("CRACKEADA" if (psk or wps_pin) else ""),
                 "psk": psk,
+                "wps_pin": wps_pin,
                 "label": tag.get("label", ""),
                 "severity": tag.get("cvss_severity", ""),
                 "crackable": bool(info["vectors"]) or bssid in hc_bssids,
